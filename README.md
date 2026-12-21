@@ -13,5 +13,5 @@ The public GitHub version lives in `theteknojunkie456/anime-list` and is unrestr
 Same origin as before (theteknojunkie456.github.io), so the saved list and the cloud workers'
 CORS allowlists carry over.
 
-Status: the app still points at the old address. Switching `siteURL` in
-`ios-broadcast/ContentView.swift` needs a new app build and is the last step.
+Status: the app loads the address above (`siteURL` in `ios-broadcast/ContentView.swift`). Phones
+that still run an older build keep loading the old `anime-list` address until they update.

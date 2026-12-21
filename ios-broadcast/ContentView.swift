@@ -31,7 +31,7 @@ struct WatchListShell: UIViewRepresentable {
     // Static so the nested Coordinator can reach it too (a nested type may use the
     // enclosing type's private members in the same file, but an INSTANCE property
     // needs an instance, and the coordinator has none).
-    fileprivate static let siteURL = URL(string: "https://theteknojunkie456.github.io/anime-list/")!
+    fileprivate static let siteURL = URL(string: "https://theteknojunkie456.github.io/watchlist-ios/")!
 
     func makeCoordinator() -> Coordinator { Coordinator(broadcaster: broadcaster) }
 
