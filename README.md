@@ -31,3 +31,13 @@ The project file is unchanged by this; it only writes the generated files. Then 
 Bump `CURRENT_PROJECT_VERSION` in `ios-broadcast/project.yml` for every build you install. It is the
 build number all three targets share, and it is what tells two installs of the same version apart.
 Build 20 was `bff45ea` and `2b7b462`; the next is 21.
+
+## Slow or missing network
+
+WKWebView does not run the page's service worker, so the shell does the same job itself
+(`SiteCache` and `beginLoad` in `ios-broadcast/ContentView.swift`). It starts the normal load; if
+nothing has arrived after 3.5 s, or the load fails, it opens the last good copy of the page, saved
+under Application Support. That copy is refreshed on every launch, and replaced only by a real page
+(HTTP 200, large, titled WatchList), never by a filter's block page. The saved copy runs at the
+site's own address, so it reads and writes the same list. With no network and nothing saved yet
+(the first ever launch offline) a plain screen says so and offers Try again.

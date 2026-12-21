@@ -26,6 +26,60 @@ struct ContentView: View {
     }
 }
 
+/// The last page that loaded properly, kept on disk. The web app's service worker does this job
+/// in a browser, but WKWebView does not run one, so without this the app is only as quick as the
+/// network: a connection that hangs (a filter that never answers, one bar of signal) would leave a
+/// blank screen until the request gave up, with a perfectly good copy of the app one launch old.
+enum SiteCache {
+    private static var file: URL? {
+        guard let dir = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                    appropriateFor: nil, create: true) else { return nil }
+        let d = dir.appendingPathComponent("WatchList", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d.appendingPathComponent("last-good.html")
+    }
+    static func load() -> String? {
+        guard let f = file, let s = try? String(contentsOf: f, encoding: .utf8), looksRight(s) else { return nil }
+        return s
+    }
+    /// Fetches the page again, ignoring HTTP caches, and keeps it only if it is the real thing:
+    /// a 200, a large document and the app's own title. A filter's block page is none of those,
+    /// and replacing a good copy with one would turn a slow network into a broken app.
+    static func refresh(from url: URL) {
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
+        URLSession.shared.dataTask(with: req) { data, resp, _ in
+            guard let data, (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let s = String(data: data, encoding: .utf8), looksRight(s), let f = file else { return }
+            try? data.write(to: f, options: .atomic)
+        }.resume()
+    }
+    private static func looksRight(_ s: String) -> Bool {
+        s.utf8.count > 100_000 && s.contains("<title>WatchList")
+    }
+    /// What shows when there is no network and nothing saved yet: only the first ever launch
+    /// without a connection. Plain on purpose; it is replaced the moment a load succeeds.
+    static let retryScheme = "watchlist-retry"
+    static func offlineHTML() -> String {
+        """
+        <!doctype html><html lang="en"><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+        <style>
+        html,body{margin:0;height:100%;background:#0a0a0c;color:#eceef2;font:16px/1.5 -apple-system,system-ui,sans-serif}
+        main{box-sizing:border-box;min-height:100%;display:flex;flex-direction:column;justify-content:center;
+          padding:max(24px,env(safe-area-inset-top)) 28px max(24px,env(safe-area-inset-bottom))}
+        h1{margin:0 0 8px;font-size:22px;font-weight:600}
+        p{margin:0 0 24px;color:#a4a8b3;max-width:30em}
+        a{align-self:flex-start;box-sizing:border-box;min-width:44px;min-height:44px;padding:12px 20px;border-radius:12px;
+          background:#eceef2;color:#0a0a0c;font-weight:600;text-decoration:none}
+        </style></head><body><main>
+        <h1>Can't reach WatchList</h1>
+        <p>Check your connection and try again. Your list is stored on this phone, so nothing is lost.</p>
+        <a href="\(retryScheme)://now">Try again</a>
+        </main></body></html>
+        """
+    }
+}
+
 struct WatchListShell: UIViewRepresentable {
     let broadcaster: BroadcastController
     // Static so the nested Coordinator can reach it too (a nested type may use the
@@ -100,7 +154,7 @@ struct WatchListShell: UIViewRepresentable {
         // asking the server anything. The page can then be weeks old while every
         // update mechanism inside it — the service worker, the version poll —
         // is working perfectly on a document that never arrived. Revalidate.
-        wv.load(URLRequest(url: Self.siteURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+        context.coordinator.beginLoad(wv)
         return wv
     }
 
@@ -270,8 +324,64 @@ struct WatchListShell: UIViewRepresentable {
                 // should return with the current build rather than the old one.
                 webView.reloadFromOrigin()
             } else {
-                webView.load(URLRequest(url: WatchListShell.siteURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+                beginLoad(webView)
             }
+        }
+
+        // ── Slow or missing network ──────────────────────────────────────────────────────
+        // Mirrors the service worker the browser version has: ask the network, but if nothing has
+        // arrived after 3.5 s, or the load fails, open the last good copy instead. The request
+        // is not wasted: the copy is refreshed on every launch, so it is at most one launch old.
+        private var committed = false
+        private var showingSaved = false
+        private var fallback: DispatchWorkItem?
+
+        func beginLoad(_ wv: WKWebView) {
+            committed = false; showingSaved = false
+            wv.load(URLRequest(url: WatchListShell.siteURL, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+            SiteCache.refresh(from: WatchListShell.siteURL)
+            fallback?.cancel()
+            let item = DispatchWorkItem { [weak self, weak wv] in
+                guard let self, let wv, !self.committed else { return }
+                self.openSaved(in: wv)
+            }
+            fallback = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5, execute: item)
+        }
+
+        /// The saved copy, with the site as its base address: same origin, so the list in local
+        /// storage is the one the live page uses, and relative links resolve as they would online.
+        private func openSaved(in wv: WKWebView) {
+            guard !showingSaved else { return }
+            showingSaved = true
+            if let html = SiteCache.load() {
+                NSLog("WatchList: network slow or down — opening the saved copy")
+                wv.loadHTMLString(html, baseURL: WatchListShell.siteURL)
+            } else if wv.url == nil || !committed {
+                NSLog("WatchList: network down and nothing saved yet — offline screen")
+                wv.loadHTMLString(SiteCache.offlineHTML(), baseURL: nil)
+            }
+        }
+
+        /// "Try again" on the offline screen goes back through the normal load, timer and all.
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            if navigationAction.request.url?.scheme == SiteCache.retryScheme {
+                decisionHandler(.cancel)
+                beginLoad(webView)
+                return
+            }
+            decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            committed = true
+            fallback?.cancel()
+        }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            // A load that is replaced by another reports "cancelled"; that is not a failure.
+            if (error as NSError).code == NSURLErrorCancelled { return }
+            if !committed { openSaved(in: webView) }
         }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             let saved = PWStore.hasSaved()
