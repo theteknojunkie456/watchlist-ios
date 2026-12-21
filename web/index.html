@@ -21477,7 +21477,7 @@ function nudgeHTML(){
   // hold right now, which Export gives them without any network at all.
   if(backupFailing()&&anime.length)
     return`<div class="nudge">${icon('cloud')}
-      <div class="nudge-t">Cloud backup isn't going through. Copy your list out so you have it either way.</div>
+      <div class="nudge-t">Cloud backup isn't going through${(()=>{const w=String(pushState().why||'').trim();return w?' ('+escH(w)+')':'';})()}. Copy your list out so you have it either way.</div>
       <button class="nudge-go" onclick="openSheet('importSheet')">Export</button>
     </div>`;
   // Backing up automatically is only half of it. The code is what restores the
