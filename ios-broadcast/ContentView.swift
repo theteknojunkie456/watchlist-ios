@@ -735,12 +735,16 @@ final class InAppWebController: UIViewController {
         cfg.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 14, bottom: 6, trailing: 14)
         cfg.baseForegroundColor = .white
         cfg.attributedTitle = AttributedString("Done", attributes: AttributeContainer([
-            .font: UIFont.systemFont(ofSize: 16, weight: .semibold),
+            // Scales with the person's text size (capped, so it cannot swallow the page's header).
+            .font: UIFontMetrics(forTextStyle: .body).scaledFont(
+                for: UIFont.systemFont(ofSize: 16, weight: .semibold), maximumPointSize: 26),
         ]))
         let close = UIButton(configuration: cfg)
         close.backgroundColor = UIColor(white: 0, alpha: 0.55)
         close.layer.cornerRadius = 16
         close.addTarget(self, action: #selector(done), for: .touchUpInside)
+        close.accessibilityLabel = "Done"
+        close.accessibilityHint = "Closes this page and returns to WatchList"
         close.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(close)
 
@@ -751,6 +755,9 @@ final class InAppWebController: UIViewController {
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             close.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
             close.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+            // Apple's minimum tap target; the label alone made it about 34 pt tall.
+            close.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
+            close.widthAnchor.constraint(greaterThanOrEqualToConstant: 44),
         ])
         web.load(URLRequest(url: url))
     }
