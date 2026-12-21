@@ -15,3 +15,15 @@ CORS allowlists carry over.
 
 Status: the app loads the address above (`siteURL` in `ios-broadcast/ContentView.swift`). Phones
 that still run an older build keep loading the old `anime-list` address until they update.
+
+## Building the app
+
+`ios-broadcast/Generated/` (entitlements and Info.plists) is gitignored, so a fresh clone does not
+have it. Create it before opening or building the project:
+
+```sh
+cd ios-broadcast && xcodegen generate
+```
+
+The project file is unchanged by this; it only writes the generated files. Then build the
+`WatchListBroadcast` scheme in Xcode.
