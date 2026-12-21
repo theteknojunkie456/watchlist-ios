@@ -23,7 +23,7 @@ packages:
 settings:
   base:
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "21"   # bump on every build you install, so builds can be told apart
+    CURRENT_PROJECT_VERSION: "22"   # bump on every build you install, so builds can be told apart
     SWIFT_VERSION: "5.0"
     GENERATE_INFOPLIST_FILE: "NO"
     CODE_SIGN_STYLE: Automatic

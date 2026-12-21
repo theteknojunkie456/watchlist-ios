@@ -30,7 +30,7 @@ The project file is unchanged by this; it only writes the generated files. Then 
 
 Bump `CURRENT_PROJECT_VERSION` in `ios-broadcast/project.yml` for every build you install. It is the
 build number all three targets share, and it is what tells two installs of the same version apart.
-Build 20 was `bff45ea` and `2b7b462`; the next is 21.
+Build 20 was `bff45ea` and `2b7b462`; build 21 was `f29c88d`; the next is 22.
 
 ## Slow or missing network
 
